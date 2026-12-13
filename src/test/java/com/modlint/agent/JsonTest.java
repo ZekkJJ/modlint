@@ -13,7 +13,7 @@ import java.util.Map;
 public class JsonTest {
     public void testWriteTypes() {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("s", "a\"b\\c\n\u0001 ");
+        m.put("s", "a\"b\\c\n\u0001\u2028");
         m.put("i", 42);
         m.put("l", 9_000_000_000L);
         m.put("d", 12.5);

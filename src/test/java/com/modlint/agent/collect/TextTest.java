@@ -12,7 +12,7 @@ public class TextTest {
 
     public void testJavaScriptWhitespaceIsTrimmedToo() {
         // Zod's trim() also removes these; cleaning them here keeps the API's parsed value equal to what was sent.
-        eq("x", Text.clean(" ﻿x ", 10));
+        eq("x", Text.clean("\u00A0\uFEFFx\u202F", 10));
     }
 
     public void testControlCharactersBecomeSpaces() {

@@ -72,7 +72,7 @@ public final class Json {
                 case '\r' -> out.append("\\r");
                 case '\t' -> out.append("\\t");
                 default -> {
-                    if (c < 0x20 || c == 0x7f || c == ' ' || c == ' ') {
+                    if (c < 0x20 || c == 0x7f || c == '\u2028' || c == '\u2029') {
                         out.append(String.format("\\u%04x", (int) c));
                     } else {
                         out.append(c);
@@ -126,7 +126,7 @@ public final class Json {
         void skipSpace() {
             while (pos < s.length()) {
                 char c = s.charAt(pos);
-                if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '﻿') pos++;
+                if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\uFEFF') pos++;
                 else break;
             }
         }

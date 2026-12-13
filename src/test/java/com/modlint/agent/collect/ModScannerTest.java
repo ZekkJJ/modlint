@@ -45,7 +45,7 @@ public class ModScannerTest {
         isNull(ModScanner.parseManifest("{\"Group\":\"OnlyGroup\"}").id());
         isNull(ModScanner.parseManifest("{\"Name\":\"N\",\"Version\":1.5}").version()); // not text: unknown
         isNull(ModScanner.parseManifest("{\"Name\":\"" + "n".repeat(129) + "\"}").id());
-        eq("G:N", ModScanner.parseManifest("﻿{\"Group\":\" G \",\"Name\":\"N\"}").id());
+        eq("G:N", ModScanner.parseManifest("\uFEFF{\"Group\":\" G \",\"Name\":\"N\"}").id());
         isNull(ModScanner.parseManifest("[1,2]").id());
     }
 

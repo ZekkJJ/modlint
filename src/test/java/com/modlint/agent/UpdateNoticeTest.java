@@ -18,6 +18,8 @@ public class UpdateNoticeTest {
         eq("0.2.0", n.version());
         eq(TAG + "0.2.0", n.url());
         eq("ModLint Agent 0.2.0 is available (this server runs 0.1.0): " + TAG + "0.2.0", n.line("0.1.0"));
+        eq("https://github.com/ZekkJJ/modlint/releases/tag/agent-v0.2.0",
+                UpdateNotice.from(body("0.2.0", "https://github.com/ZekkJJ/modlint/releases/tag/agent-v0.2.0"), "0.1.0").url());
         eq("https://github.com/ZekkJJ/modlint/releases/latest",
                 UpdateNotice.from(body("1.0.0", "https://github.com/ZekkJJ/modlint/releases/latest"), "0.1.0").url());
     }
@@ -41,7 +43,7 @@ public class UpdateNoticeTest {
 
     public void testOnlyStrictSemverIsShown() {
         for (String bad : new String[] {"v0.2.0", "0.2", "0.2.0-beta", "0.2.0+x", "00.2.0", "0.2.0 ", " 0.2.0",
-                "0.2.0\n", "1.2.3.4", "9999999999.0.0", "0.2.0‮", "<b>0.2.0</b>", ""}) {
+                "0.2.0\n", "1.2.3.4", "9999999999.0.0", "0.2.0\u202E", "<b>0.2.0</b>", ""}) {
             isNull(UpdateNotice.from(body(bad, TAG + "0.2.0"), "0.1.0"));
         }
     }
@@ -49,6 +51,9 @@ public class UpdateNoticeTest {
     public void testOnlyThisProjectsReleasePageIsPrinted() {
         for (String bad : new String[] {
             "https://github.com/ZekkJJ/modlint/releases/tag/v0.3.0", // another version than announced
+            "https://github.com/ZekkJJ/modlint/releases/tag/agent-v0.3.0",
+            "https://github.com/ZekkJJ/modlint/releases/tag/agentv0.2.0",
+            "https://github.com/ZekkJJ/modlint/releases/tag/scanner-v0.2.0",
             "https://github.com/ZekkJJ/modlint/releases/tag/v0.2.0/../../../../evil",
             "https://github.com/ZekkJJ/modlint/releases/tag/v0.2.0?x=1",
             "https://github.com/ZekkJJ/modlint-fork/releases/tag/v0.2.0",

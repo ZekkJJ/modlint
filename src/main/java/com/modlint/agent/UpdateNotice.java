@@ -20,8 +20,9 @@ public record UpdateNotice(String version, String url) {
     /**
      * Returns a notice when the answer names a valid version newer than
      * {@code current}, else null. The link is kept only when it is this
-     * project's release page for exactly that version (or the latest-release
-     * page); otherwise only the version is shown.
+     * project's release page for exactly that version, tagged {@code vX.Y.Z} or
+     * {@code agent-vX.Y.Z}, or its latest-release page; otherwise only the
+     * version is shown.
      */
     public static UpdateNotice from(String responseBody, String current) {
         if (responseBody == null || responseBody.isBlank()) return null;
@@ -34,7 +35,8 @@ public record UpdateNotice(String version, String url) {
         if (!(latest instanceof Map<?, ?> m) || !(m.get("version") instanceof String v)) return null;
         if (!SEMVER.matcher(v).matches() || compare(v, current) <= 0) return null;
         String url = m.get("url") instanceof String u
-                && (u.equals(RELEASES + "tag/v" + v) || u.equals(RELEASES + "latest")) ? u : null;
+                && (u.equals(RELEASES + "tag/v" + v) || u.equals(RELEASES + "tag/agent-v" + v)
+                        || u.equals(RELEASES + "latest")) ? u : null;
         return new UpdateNotice(v, url);
     }
 

@@ -33,6 +33,6 @@ public final class Text {
         return Character.isWhitespace(c)
                 || Character.isSpaceChar(c)
                 || Character.getType(c) == Character.CONTROL
-                || c == '﻿';
+                || c == '\uFEFF';
     }
 }
