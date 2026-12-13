@@ -1,0 +1,11 @@
+build/
+config.json
+plugins/
+*.log
+*.db
+.env
+.env.*
+*.class
+.idea/
+*.iml
+.vscode/

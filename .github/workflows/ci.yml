@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+# Read-only by default; only the release job may write, and only on a version tag.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Build, test and check the jar
+        run: java tools/Build.java
+
+      - name: Check the tag matches the plugin version
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(java tools/Build.java version)"
+          if [ "$TAG" != "v$version" ]; then
+            echo "Tag $TAG does not match manifest.json version $version" >&2
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: modlint-agent
+          path: build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: modlint-agent
+          path: dist
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          version="${TAG#v}"
+          jar="modlint-agent-${version}.jar"
+          test -f "$jar"
+          sha256sum "$jar" > "$jar.sha256"
+          cat > notes.md <<EOF
+          ModLint Agent ${version}, an opt-in Hytale server plugin. It sends nothing until an operator runs \`/modlint link\`.
+
+          Install: put \`${jar}\` in the server's \`mods\` folder and restart the server.
+
+          Check the download: \`sha256sum -c ${jar}.sha256\`
+
+          What it sends and when: see PRIVACY.md in this repository.
+          EOF
+          gh release create "$TAG" "$jar" "$jar.sha256" \
+            --repo "$REPO" \
+            --verify-tag \
+            --title "ModLint Agent ${version}" \
+            --notes-file notes.md
