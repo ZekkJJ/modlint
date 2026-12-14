@@ -39,7 +39,7 @@ The only requirement is JDK 25.
 java tools/Build.java
 ```
 
-This compiles, runs the unit tests, packages `build/libs/modlint-agent-<version>.jar` and checks the jar: under 100 KB, every class at version 69 (Java 25), and nothing but `com/modlint/agent` classes, `manifest.json` and `META-INF`. The build uses fixed entry times, so the same sources give the same jar.
+This compiles, runs the unit tests, packages `build/libs/modlint-agent-<version>.jar` and checks the jar: under 100 KB, every class at version 69 (Java 25), and nothing but `com/modlint/agent` classes, `manifest.json` and `META-INF`. The build uses fixed entry times written in UTC, so the same sources give the same jar on any machine. To check a release, build its tag and compare: `git checkout v0.1.0`, then `java -Duser.timezone=UTC tools/Build.java` (the flag is needed for v0.1.0, whose build still used local time, and is harmless later), then `sha256sum build/libs/modlint-agent-0.1.0.jar` must match the release's `.sha256` file.
 
 The version comes from `Version` in `src/main/resources/manifest.json`; the build fails if `Agent.VERSION` says something else. `java tools/Build.java version` prints it.
 
@@ -83,19 +83,27 @@ This loads the plugin class from the built jar, calls `setup()` and `start()` th
 
 The stub server cannot check how the real server dispatches commands or prints messages; see the next section.
 
-## Not yet confirmed on a real server
+## Tested on a real server
 
-Every use of the server API that could not be confirmed is marked `// VERIFY:` in the code. Most are in [`HytaleProbe`](src/main/java/com/modlint/agent/hytale/HytaleProbe.java) and [`ModLintCommand`](src/main/java/com/modlint/agent/hytale/ModLintCommand.java). The signatures are confirmed against indexes of the real server jars; the behavior is not:
+Version 0.1.0 ran on a Hytale 0.8.1 dedicated server on Linux (Java 25, 3 GB container). Confirmed there:
 
 - Plugin lifecycle: the one-argument constructor, commands registered in `setup()`, `start()` and `shutdown()`.
-- `/modlint <sub>` routing through `AbstractCommandCollection`, an async sub-command, and messages sent from the agent's thread.
-- Permissions: players need the command's generated permission node, and operators hold it.
-- `Message.link(url)` makes the claim link clickable in chat.
-- `ManifestUtil.getVersion()` returns the build string.
-- `Universe.getPlayerCount()` counts every world.
-- Tick times: `getBufferedTickLengthMetricSet()` holds nanoseconds per tick, and `getValues(i)` returns window `i` of `getPeriodsNanos()`. If these calls fail, heartbeats carry null tick times rather than guessed ones, and `/modlint status` says the tick time is unknown.
-- `PluginManager.MODS_PATH` is `mods/`, and `JavaPlugin.getFile()` is each plugin's jar.
-- `manifest.json` keys are PascalCase, and `"ServerVersion": ">=0.8.0"` also accepts the 0.9.0 pre-release.
+- `/modlint link`, `status` and `unlink` from the console, with all their output.
+- `ManifestUtil.getVersion()` returns the build string (`0.8.1`).
+- The CPU model, the container's memory limit and the heap limit are read correctly.
+- The mod folder is scanned and the agent leaves its own jar out; api.modlint.com accepts the boot report.
+- Tick times: an idle world gave a median of 0.83 ms and a 95th percentile of 2.0 ms, so `getBufferedTickLengthMetricSet()` holds nanoseconds per tick as assumed. The player count read 0.
+- Unlink deletes the token from `config.json`, and the agent's thread stops.
+
+## Not yet confirmed
+
+Uses of the server API that could not be confirmed when the code was written are marked `// VERIFY:`. Most are in [`HytaleProbe`](src/main/java/com/modlint/agent/hytale/HytaleProbe.java) and [`ModLintCommand`](src/main/java/com/modlint/agent/hytale/ModLintCommand.java). The signatures match indexes of the real server jars; these behaviors are still open:
+
+- Commands run by players: they need the command's generated permission node, and operators hold it.
+- `Message.link(url)` makes the claim link clickable in chat (the test had no game client).
+- `Universe.getPlayerCount()` counts players in every world (only 0 players were seen).
+- The `id` and `version` read from real third-party mods: `manifest.json` keys are PascalCase, and `"ServerVersion": ">=0.8.0"` also accepts the 0.9.0 pre-release.
+- Server 0.9.0-pre.1.1 (Java 27): the signatures match its index, but it has not been run.
 - `config.json` lives at one fixed place, `plugins/ModLintAgent/`, rather than the plugin's own data folder.
 - The Arm Neoverse part numbers in [`CpuInfo`](src/main/java/com/modlint/agent/collect/CpuInfo.java).
 

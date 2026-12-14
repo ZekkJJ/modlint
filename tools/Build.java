@@ -10,6 +10,7 @@ import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.TimeZone;
 import java.util.UUID;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
@@ -119,6 +120,18 @@ public class Build {
     }
 
     static void packageJar() throws IOException {
+        // Zip entries also store a DOS date and time, which Java derives from the
+        // default time zone. Use UTC so every machine writes the same bytes.
+        TimeZone zone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        try {
+            writeJar();
+        } finally {
+            TimeZone.setDefault(zone);
+        }
+    }
+
+    static void writeJar() throws IOException {
         Files.createDirectories(JAR.getParent());
         Manifest mf = new Manifest();
         Attributes a = mf.getMainAttributes();
