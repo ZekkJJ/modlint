@@ -37,7 +37,7 @@ Headers: `User-Agent: ModLintAgent/<version>` and `Accept: application/json` on 
 
 ## What ModLint does with `load`
 
-Stored with the server's mod list, replaced by each boot report, and counted per server build and per file (`sha256`) across claimed servers that reported in the last 30 days. Only the counts are shown (loaded, failed or not loaded, last day seen), never which server, network or owner sent them. [PRIVACY.md](PRIVACY.md) has the details.
+Stored with the server's mod list, replaced by each boot report, and counted per server build and per file (`sha256`) across claimed servers that reported in the last 30 days. Only the counts are shown (loaded, failed or not loaded, registered as a pack, last day seen; `pack` counts as registered, not loaded), never which server, network or owner sent them. [PRIVACY.md](PRIVACY.md) has the details.
 
 The API also accepts a failure stage and a SEVERE log count per mod. This agent sends neither.
 
