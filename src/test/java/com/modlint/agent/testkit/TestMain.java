@@ -22,6 +22,7 @@ public final class TestMain {
         "com.modlint.agent.collect.PanelEnvTest",
         "com.modlint.agent.collect.TickStatsTest",
         "com.modlint.agent.collect.ModScannerTest",
+        "com.modlint.agent.collect.LoadViewTest",
         "com.modlint.agent.ReportsTest",
         "com.modlint.agent.UpdateNoticeTest",
         "com.modlint.agent.AgentConfigTest",

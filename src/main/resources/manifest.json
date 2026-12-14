@@ -1,7 +1,7 @@
 {
   "Group": "ModLint",
   "Name": "ModLintAgent",
-  "Version": "0.1.0",
+  "Version": "0.2.0",
   "Description": "Opt-in ModLint telemetry. Sends nothing until an operator runs /modlint link.",
   "Authors": [{ "Name": "ModLint" }],
   "Website": "https://www.modlint.com",

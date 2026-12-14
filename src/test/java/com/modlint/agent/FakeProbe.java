@@ -2,6 +2,7 @@
 // Copyright (C) 2026 ModLint contributors
 package com.modlint.agent;
 
+import com.modlint.agent.collect.LoadView;
 import com.modlint.agent.collect.SystemSource;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -22,6 +23,8 @@ public class FakeProbe implements ServerProbe {
     @Override public long[] recentTickLengthsNanos() { return ticks; }
     @Override public Collection<Path> modFileCandidates() { return mods; }
     @Override public Collection<Path> excludedFiles() { return excluded; }
+    public LoadView load;
+    @Override public LoadView loadView() { return load; }
 
     static final long GIB = 1024L * 1024L * 1024L;
 

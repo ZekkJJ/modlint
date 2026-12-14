@@ -3,7 +3,7 @@
 An opt-in Hytale server plugin that connects a server to [ModLint](https://www.modlint.com). Once an operator links it, it reports the server's hardware, its mod list and a small performance sample every 5 minutes. ModLint uses these to check mod compatibility and to show measured hardware per host.
 
 - **Off by default.** Until someone runs `/modlint link`, the agent makes no network request and starts no thread. On start it logs one line: `Run /modlint link to connect this server to ModLint.`
-- **Small.** One jar of about 75 KB, Java 25 bytecode, no bundled libraries. HTTP is `java.net.http`.
+- **Small.** One jar of about 80 KB, Java 25 bytecode, no bundled libraries. HTTP is `java.net.http`.
 - **No gameplay hooks.** No event listener, no world or entity access, no packets. It reads `/proc`, `/sys/fs/cgroup`, two environment variables, the JVM's heap figures, the server's player count and tick times, and the mod files as zip archives.
 - **One host.** It talks only to `https://api.modlint.com`. It never downloads or installs anything, updates included.
 - **Everything it sends is listed in [PRIVACY.md](PRIVACY.md)**, with a one-page summary in [TELEMETRY.md](TELEMETRY.md).
@@ -20,7 +20,7 @@ Licensed under the GNU General Public License v3.0 ([LICENSE](LICENSE)).
 | Command | What it does |
 | --- | --- |
 | `/modlint link` | Registers the server with ModLint, saves the token to `plugins/ModLintAgent/config.json`, prints the claim link, sends the boot report and starts the 5-minute heartbeat. |
-| `/modlint status` | Shows whether the server is linked, the claim link while it is valid, what the last boot report and heartbeat contained, and a newer release if there is one. Never shows the token. |
+| `/modlint status` | Shows whether the server is linked, the claim link while it is valid, what the last boot report and heartbeat contained (including how many mods loaded, failed or were skipped), and a newer release if there is one. Never shows the token. |
 | `/modlint unlink` | Stops all sending and deletes the token and server id from `config.json`. To delete what ModLint already stored, the server's owner uses **Unlink server** on the ModLint dashboard. |
 
 The console can always run these. A player needs the command's permission node; operators have it.
@@ -65,7 +65,7 @@ bun tools/check-schemas.ts <the API's validation.ts>
 bun tools/api-check.ts <scanner index.ts> build/libs/modlint-agent-<version>.jar <0.8.1 index.json> <0.9.0-pre.1.1 index.json>
 ```
 
-Both builds give 48 references checked, 0 errors, verdict Compatible. One reference is "unverifiable": `HytaleLogger.Api.log(String)`, which the server inherits from the Flogger library, outside the indexed namespace.
+Both builds give 65 references checked, 0 errors, verdict Compatible. One reference is "unverifiable": `HytaleLogger.Api.log(String)`, which the server inherits from the Flogger library, outside the indexed namespace.
 
 **Local run.** With a ModLint API instance running locally:
 
@@ -104,6 +104,7 @@ Uses of the server API that could not be confirmed when the code was written are
 - `Universe.getPlayerCount()` counts players in every world (only 0 players were seen).
 - The `id` and `version` read from real third-party mods: `manifest.json` keys are PascalCase, and `"ServerVersion": ">=0.8.0"` also accepts the 0.9.0 pre-release.
 - Server 0.9.0-pre.1.1 (Java 27): the signatures match its index, but it has not been run.
+- Per-mod load status (new in 0.2.0): a plugin that fails in setup or start stays in `getPlugins()` with state `FAILED`; one that fails to load is not in the list; `AssetPack.getPackLocation()` is the pack's file on disk; `getModConfig()` is keyed by plugin id and `getEnabled()` is false for a mod switched off.
 - `config.json` lives at one fixed place, `plugins/ModLintAgent/`, rather than the plugin's own data folder.
 - The Arm Neoverse part numbers in [`CpuInfo`](src/main/java/com/modlint/agent/collect/CpuInfo.java).
 

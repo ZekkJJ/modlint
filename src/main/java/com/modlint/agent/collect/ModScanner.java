@@ -35,11 +35,18 @@ public final class ModScanner {
     public static final int MAX_VERSION = 64;
     static final int MAX_MANIFEST_BYTES = 64 * 1024;
 
-    /** One mod as reported. fileName stays local: it is shown in /modlint status, never sent. */
-    public record ModFile(String fileName, String sha256, String id, String version) {}
+    /**
+     * One mod as reported. fileName and hasMain stay local: they are used on the
+     * server, never sent. load is one of {@link LoadView#VALUES} or null.
+     */
+    public record ModFile(String fileName, String sha256, String id, String version, boolean hasMain, String load) {
+        ModFile withLoad(String value) {
+            return new ModFile(fileName, sha256, id, version, hasMain, value);
+        }
+    }
 
-    record Manifest(String id, String version) {
-        static final Manifest NONE = new Manifest(null, null);
+    record Manifest(String id, String version, boolean hasMain) {
+        static final Manifest NONE = new Manifest(null, null, false);
     }
 
     private ModScanner() {}
@@ -77,10 +84,16 @@ public final class ModScanner {
 
     /** Hashes and reads every file; a file that cannot be read is left out. */
     public static List<ModFile> describeAll(List<Path> files) {
+        return describeAll(files, null);
+    }
+
+    /** The same, with each file's load status from {@code view} (null: unknown for all). */
+    public static List<ModFile> describeAll(List<Path> files, LoadView view) {
         List<ModFile> out = new ArrayList<>(files.size());
         for (Path f : files) {
             try {
-                out.add(describe(f));
+                ModFile m = describe(f);
+                out.add(view == null ? m : m.withLoad(view.classify(f, m.hasMain(), m.id())));
             } catch (IOException | RuntimeException e) {
                 // Unreadable (locked, deleted mid-scan): skip it rather than guess.
             }
@@ -90,7 +103,7 @@ public final class ModScanner {
 
     public static ModFile describe(Path file) throws IOException {
         Manifest m = readManifest(file);
-        return new ModFile(file.getFileName().toString(), sha256(file), m.id(), m.version());
+        return new ModFile(file.getFileName().toString(), sha256(file), m.id(), m.version(), m.hasMain(), null);
     }
 
     public static String sha256(Path file) throws IOException {
@@ -125,7 +138,9 @@ public final class ModScanner {
     /**
      * Mod id is "Group:Name", the form Hytale manifests use for dependencies;
      * just "Name" when there is no group. Fields that are missing, not text or
-     * too long stay null.
+     * too long stay null. hasMain says whether "Main" names a class, that is,
+     * whether the server should load the file as a plugin; the class name itself
+     * is not kept.
      */
     // VERIFY: manifest keys are PascalCase (Group, Name, Version), as in published mods
     // and in ModLint's manifest parser; Hytale's own codec was not read.
@@ -140,7 +155,8 @@ public final class ModScanner {
         String name = Text.clean(Json.string(obj, "Name"), MAX_ID);
         String id = name == null ? null : Text.clean(group == null ? name : group + ":" + name, MAX_ID);
         String version = Text.clean(Json.string(obj, "Version"), MAX_VERSION);
-        return new Manifest(id, version);
+        String main = Json.string(obj, "Main");
+        return new Manifest(id, version, main != null && !main.isBlank());
     }
 
     static boolean isArchiveName(Path p) {

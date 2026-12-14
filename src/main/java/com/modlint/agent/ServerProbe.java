@@ -2,6 +2,7 @@
 // Copyright (C) 2026 ModLint contributors
 package com.modlint.agent;
 
+import com.modlint.agent.collect.LoadView;
 import java.nio.file.Path;
 import java.util.Collection;
 
@@ -23,4 +24,7 @@ public interface ServerProbe {
 
     /** Files never reported as mods: this agent's jar and the server jar. */
     Collection<Path> excludedFiles();
+
+    /** How the mod files loaded: plugin states, asset packs, mods disabled in the server config. Null if unknown. */
+    LoadView loadView();
 }

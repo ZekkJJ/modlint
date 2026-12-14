@@ -33,7 +33,7 @@ import java.util.function.LongSupplier;
  * and no scheduled task.
  */
 public final class Agent {
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.2.0";
     public static final String USER_AGENT = "ModLintAgent/" + VERSION;
     static final long HEARTBEAT_PERIOD_SEC = 5 * 60;
     /** Lets the other plugins finish starting before the mod list is read. */
@@ -256,9 +256,11 @@ public final class Agent {
     // ----- network work -----
 
     private LinkResult doLink() {
+        ApiClient api = registerClient();
+        if (api == null) return LinkResult.failed("the server is shutting down");
         ApiClient.Response r;
         try {
-            r = client().register();
+            r = api.register();
         } catch (IOException e) {
             return LinkResult.failed("could not reach ModLint (" + describe(e) + ")");
         } catch (InterruptedException e) {
@@ -304,13 +306,17 @@ public final class Agent {
         if (!c.isLinked() || tokenRejected) return null;
         long now = clock.getAsLong();
         BootReport report = BootReport.collect(probe, system);
+        ApiClient api = client(c);
+        if (api == null) return null;
         Outcome outcome;
         try {
-            ApiClient.Response r = client().boot(c.apiToken(), Json.write(report.toJson()));
+            ApiClient.Response r = api.boot(c.apiToken(), Json.write(report.toJson()));
             if (r.status() == 200) {
                 lastBootReport = report;
                 outcome = new Outcome(now, true, report.mods().size() + " mod files");
-                log.info("Sent the boot report to ModLint (" + report.mods().size() + " mod files).");
+                String loads = report.loadSummary();
+                log.info("Sent the boot report to ModLint (" + report.mods().size() + " mod files"
+                        + (loads == null ? "" : ": " + loads) + ").");
                 logCompatibility(r.body());
                 noteUpdate(r.body());
             } else if (r.status() == 401) {
@@ -325,6 +331,7 @@ public final class Agent {
             Thread.currentThread().interrupt();
             outcome = new Outcome(now, false, "interrupted");
         }
+        if (!stillCurrent(c)) return outcome; // unlinked or stopping meanwhile: nothing to report
         if (!outcome.sent() && !tokenRejected) {
             log.warn("Could not send the boot report to ModLint (" + outcome.detail() + "). Heartbeats continue.");
         }
@@ -343,8 +350,10 @@ public final class Agent {
         if (sample.report() == null) {
             outcome = new Outcome(now, false, "skipped, " + sample.missing());
         } else {
+            ApiClient api = client(c);
+            if (api == null) return null;
             try {
-                ApiClient.Response r = client().heartbeat(c.apiToken(), Json.write(sample.report().toJson()));
+                ApiClient.Response r = api.heartbeat(c.apiToken(), Json.write(sample.report().toJson()));
                 if (r.status() == 202 || r.status() == 200) {
                     lastHeartbeatReport = sample.report();
                     lastHeartbeatSentAt = now;
@@ -365,6 +374,7 @@ public final class Agent {
                 outcome = new Outcome(now, false, "interrupted");
             }
         }
+        if (!stillCurrent(c)) return outcome;
         lastHeartbeat = outcome;
         return outcome;
     }
@@ -445,10 +455,36 @@ public final class Agent {
         return executor;
     }
 
-    private ApiClient client() {
+    /**
+     * The HTTP client for a send that began with config {@code c}, or null when
+     * unlink or shutdown replaced that config meanwhile. Then the send is dropped,
+     * so no client (and no thread) comes back after unlink released them.
+     */
+    private ApiClient client(AgentConfig c) {
         synchronized (lock) {
+            if (superseded(c)) return null;
+            if (client == null) client = clients.apply(c.apiBase());
+            return client;
+        }
+    }
+
+    /** The HTTP client for registering, which happens before there is a linked config. */
+    private ApiClient registerClient() {
+        synchronized (lock) {
+            if (stopped) return null;
             if (client == null) client = clients.apply(config.apiBase());
             return client;
+        }
+    }
+
+    /** Caller holds the lock or accepts a stale answer. */
+    private boolean superseded(AgentConfig c) {
+        return stopped || config != c || !c.isLinked();
+    }
+
+    private boolean stillCurrent(AgentConfig c) {
+        synchronized (lock) {
+            return !superseded(c);
         }
     }
 
@@ -500,7 +536,9 @@ public final class Agent {
         s.append(", Java ").append(b.javaVersion()).append(", server ").append(b.serverVersion());
         s.append(", panel ").append(b.isManagedPanel() ? "yes" : "no");
         if (b.panelLocation() != null) s.append(" (").append(b.panelLocation()).append(')');
-        s.append(", ").append(b.mods().size()).append(" mod files.");
+        s.append(", ").append(b.mods().size()).append(" mod files");
+        String loads = b.loadSummary();
+        s.append(loads == null ? "." : " (" + loads + ").");
         return s.toString();
     }
 

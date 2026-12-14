@@ -2,20 +2,32 @@
 // Copyright (C) 2026 ModLint contributors
 package com.modlint.agent.hytale;
 
+import com.hypixel.hytale.assetstore.AssetPack;
+import com.hypixel.hytale.common.plugin.PluginIdentifier;
 import com.hypixel.hytale.common.util.java.ManifestUtil;
 import com.hypixel.hytale.metrics.metric.HistoricMetric;
+import com.hypixel.hytale.server.core.HytaleServer;
+import com.hypixel.hytale.server.core.HytaleServerConfig;
+import com.hypixel.hytale.server.core.asset.AssetModule;
+import com.hypixel.hytale.server.core.config.ModConfig;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
+import com.hypixel.hytale.server.core.plugin.PluginBase;
 import com.hypixel.hytale.server.core.plugin.PluginManager;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.util.thread.TickingThread;
 import com.modlint.agent.ServerProbe;
+import com.modlint.agent.collect.LoadView;
 import com.modlint.agent.collect.ModScanner;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.LongStream;
 
 /**
@@ -137,6 +149,87 @@ public final class HytaleProbe implements ServerProbe {
         Path serverJar = codeSource(PluginManager.class);
         if (serverJar != null) out.add(serverJar);
         return out;
+    }
+
+    @Override
+    public LoadView loadView() {
+        return new LoadView(pluginStates(), packLocations(), disabledModIds());
+    }
+
+    /** Each plugin jar with its plugin's state name, or null when the plugin list can't be read. */
+    static Map<Path, String> pluginStates() {
+        try {
+            PluginManager manager = PluginManager.get();
+            if (manager == null) return null;
+            Map<Path, String> out = new HashMap<>();
+            // VERIFY: getPlugins() keeps plugins that failed in setup or start, with state
+            // FAILED; a plugin that failed to load is not in the list at all.
+            for (Object plugin : new ArrayList<>(manager.getPlugins())) {
+                if (!(plugin instanceof JavaPlugin java)) continue;
+                Path file = java.getFile();
+                if (file == null) continue;
+                PluginBase base = java;
+                Enum<?> state = base.getState();
+                out.merge(LoadView.normalize(file), state == null ? "UNKNOWN" : state.name(), LoadView::worse);
+            }
+            return out;
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /** Where each registered asset pack lives on disk, or null when the asset module can't be read. */
+    static Set<Path> packLocations() {
+        try {
+            AssetModule module = AssetModule.get();
+            if (module == null) return null;
+            Set<Path> out = new HashSet<>();
+            // VERIFY: getPackLocation() is the pack's jar, zip or folder on the normal file
+            // system; getRoot() would be the inside of the archive.
+            for (Object item : new ArrayList<>(module.getAssetPacks())) {
+                if (!(item instanceof AssetPack pack)) continue;
+                Path location = pack.getPackLocation();
+                if (location != null && location.getFileSystem() == FileSystems.getDefault()) {
+                    out.add(LoadView.normalize(location));
+                }
+            }
+            return out;
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /** "Group:Name" of every mod the server config turns off, or null when the config can't be read. */
+    static Set<String> disabledModIds() {
+        try {
+            HytaleServer server = HytaleServer.get();
+            HytaleServerConfig config = server == null ? null : server.getConfig();
+            if (config == null) return null;
+            Map<?, ?> mods = config.getModConfig();
+            if (mods == null) return Set.of();
+            Set<String> out = new HashSet<>();
+            // VERIFY: getModConfig() is keyed by PluginIdentifier (or its "Group:Name" text),
+            // and getEnabled() is FALSE for a mod switched off in the server config.
+            for (Map.Entry<?, ?> entry : new ArrayList<>(mods.entrySet())) {
+                if (!(entry.getValue() instanceof ModConfig mod) || !Boolean.FALSE.equals(mod.getEnabled())) continue;
+                String id = modId(entry.getKey());
+                if (id != null) out.add(id);
+            }
+            return out;
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /** The "Group:Name" form ModScanner gives a manifest, from a config key. */
+    static String modId(Object key) {
+        if (key instanceof PluginIdentifier id) {
+            String name = id.getName();
+            if (name == null || name.isBlank()) return null;
+            String group = id.getGroup();
+            return group == null || group.isBlank() ? name : group + ":" + name;
+        }
+        return key instanceof String text && !text.isBlank() ? text.strip() : null;
     }
 
     /** The jar a class was loaded from, or null. Plain Java, no Hytale API. */

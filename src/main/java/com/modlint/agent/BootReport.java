@@ -4,6 +4,7 @@ package com.modlint.agent;
 
 import com.modlint.agent.collect.CgroupMemory;
 import com.modlint.agent.collect.CpuInfo;
+import com.modlint.agent.collect.LoadView;
 import com.modlint.agent.collect.ModScanner;
 import com.modlint.agent.collect.ModScanner.ModFile;
 import com.modlint.agent.collect.PanelEnv;
@@ -51,7 +52,26 @@ public record BootReport(
                 heapMb(sys.maxHeapBytes().getAsLong()),
                 panel.isManagedPanel(),
                 panel.panelLocation(),
-                ModScanner.describeAll(files));
+                ModScanner.describeAll(files, probe.loadView()));
+    }
+
+    /**
+     * "2 enabled, 1 failed" for the console and /modlint status, counting each
+     * file once as sent; null when no file has a known status.
+     */
+    public String loadSummary() {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        Set<String> seen = new HashSet<>();
+        for (ModFile m : mods) {
+            if (seen.add(m.sha256()) && m.load() != null) counts.merge(m.load(), 1, Integer::sum);
+        }
+        if (counts.isEmpty()) return null;
+        List<String> parts = new ArrayList<>();
+        for (String value : LoadView.VALUES) {
+            Integer n = counts.get(value);
+            if (n != null) parts.add(n + " " + (value.equals(LoadView.NOT_LOADED) ? "not loaded" : value));
+        }
+        return String.join(", ", parts);
     }
 
     static String serverVersion(String raw) {
@@ -76,6 +96,7 @@ public record BootReport(
             mod.put("sha256", m.sha256());
             mod.put("id", m.id());
             mod.put("version", m.version());
+            mod.put("load", m.load());
             modList.add(mod);
         }
         Map<String, Object> out = new LinkedHashMap<>();

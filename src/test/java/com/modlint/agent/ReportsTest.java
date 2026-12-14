@@ -6,6 +6,7 @@ import static com.modlint.agent.testkit.Assert.eq;
 import static com.modlint.agent.testkit.Assert.isNull;
 import static com.modlint.agent.testkit.Assert.isTrue;
 
+import com.modlint.agent.collect.LoadView;
 import com.modlint.agent.collect.SystemSource;
 import com.modlint.agent.testkit.TestJars;
 import java.io.IOException;
@@ -13,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Builds boot and heartbeat payloads for several machines, checks their shape
@@ -23,6 +25,7 @@ public class ReportsTest {
     /** A fake panel UUID; check-schemas.ts also fails if it appears in any fixture. */
     public static final String PANEL_UUID = "11111111-2222-3333-4444-555555555555";
     static final List<String> BOOT_KEYS = List.of("serverVersion", "javaVersion", "cpuModel", "cgroupRamMb", "jvmXmxMb", "isManagedPanel", "panelLocation", "mods");
+    static final List<String> MOD_KEYS = List.of("sha256", "id", "version", "load");
     static final List<String> HEARTBEAT_KEYS = List.of("heapUsedMb", "heapMaxMb", "msptP50", "msptP95", "playerCount");
 
     public void testBootLinuxPanel() throws Exception {
@@ -49,7 +52,44 @@ public class ReportsTest {
         String text = Json.write(json);
         isTrue("panel UUID must never be sent", !text.contains(PANEL_UUID));
         isTrue("file names stay local", !text.contains("CoolMod.jar"));
+        for (Object mod : (List<?>) json.get("mods")) eq(MOD_KEYS, List.copyOf(((Map<?, ?>) mod).keySet()));
+        isNull(r.mods().get(0).load()); // no load view: unknown, sent as null
+        isNull(r.loadSummary());
         fixture("boot-linux-panel", text);
+    }
+
+    public void testBootLoadStates() throws Exception {
+        Path mods = Files.createTempDirectory("mods");
+        Path enabled = TestJars.write(mods.resolve("Enabled.jar"), TestJars.manifest("Lab", "Enabled", "1.0.0"));
+        Path failed = TestJars.write(mods.resolve("FailsInSetup.jar"), TestJars.manifest("Lab", "FailsInSetup", "1.0.0"));
+        Path off = TestJars.write(mods.resolve("Off.jar"), TestJars.manifest("Lab", "Off", "1.0.0"));
+        Path broken = TestJars.write(mods.resolve("NoConstructor.jar"), TestJars.manifest("Lab", "NoConstructor", "1.0.0"));
+        Path pack = TestJars.write(mods.resolve("Textures.zip"), "{\"Group\":\"Art\",\"Name\":\"Textures\",\"Version\":\"2026.1\"}");
+        Path loose = TestJars.write(mods.resolve("Loose.zip"), null);
+        FakeProbe probe = new FakeProbe();
+        probe.mods.addAll(List.of(enabled, failed, off, broken, pack, loose));
+        probe.load = new LoadView(
+                Map.of(LoadView.normalize(enabled), "ENABLED", LoadView.normalize(failed), "FAILED"),
+                Set.of(LoadView.normalize(pack)),
+                Set.of("Lab:Off"));
+
+        BootReport r = BootReport.collect(probe, FakeProbe.linuxPanel(PANEL_UUID));
+        Map<String, String> loads = new java.util.HashMap<>();
+        for (var m : r.mods()) loads.put(m.fileName(), m.load());
+        eq("enabled", loads.get("Enabled.jar"));
+        eq("failed", loads.get("FailsInSetup.jar"));
+        eq("disabled", loads.get("Off.jar"));
+        eq("not-loaded", loads.get("NoConstructor.jar"));
+        eq("pack", loads.get("Textures.zip"));
+        isNull(loads.get("Loose.zip"));
+        eq("1 enabled, 1 failed, 1 disabled, 1 not loaded, 1 pack", r.loadSummary());
+
+        Map<String, Object> json = r.toJson();
+        for (Object mod : (List<?>) json.get("mods")) eq(MOD_KEYS, List.copyOf(((Map<?, ?>) mod).keySet()));
+        String text = Json.write(json);
+        isTrue("no class name is sent", !text.contains("com.example.Main"));
+        isTrue("no file name is sent", !text.contains("NoConstructor.jar"));
+        fixture("boot-load-states", text);
     }
 
     public void testBootWindowsBare() throws Exception {

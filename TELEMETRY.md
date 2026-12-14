@@ -23,7 +23,7 @@ Headers: `User-Agent: ModLintAgent/<version>` and `Accept: application/json` on 
 | `jvmXmxMb` | Java heap limit in MB, or null |
 | `isManagedPanel` | Whether `P_SERVER_UUID` is set (true or false; its value is never sent) |
 | `panelLocation` | `P_SERVER_LOCATION`, the panel's node location label, or null |
-| `mods` | One entry per mod file: `sha256` of the file, `id` (`Group:Name` from its manifest) and `version`, each id or version null when unreadable |
+| `mods` | One entry per mod file: `sha256` of the file, `id` (`Group:Name` from its manifest), `version`, and `load`: `enabled`, `failed`, `disabled`, `not-loaded` or `pack` (since 0.2.0). Each of id, version and load is null when unknown |
 
 ## Heartbeat (5 fields)
 
@@ -45,4 +45,5 @@ No extra request. The API's answers may include `latestAgent` (a version and a r
 - World, chunk or entity data.
 - The server's name, MOTD, port, configuration, logs or command history.
 - Mod file names or any path; the value of `P_SERVER_UUID` or any other environment variable; the host name.
+- Why a mod failed: no error message, stack trace, class name or log line. Only the `load` word.
 - Any IP address: no request body contains one. Like any server, the API sees the address the connection comes from; PRIVACY.md says what ModLint does with it.

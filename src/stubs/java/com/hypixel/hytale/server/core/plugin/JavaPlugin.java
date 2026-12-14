@@ -7,7 +7,12 @@ package com.hypixel.hytale.server.core.plugin;
 import java.nio.file.Path;
 
 public abstract class JavaPlugin extends PluginBase {
+    private Path file;
+
     public JavaPlugin(JavaPluginInit init) { super(init); }
 
-    public Path getFile() { return null; }
+    public Path getFile() { return file; }
+
+    /** Harness only. */
+    public void harnessSetFile(Path file) { this.file = file; }
 }

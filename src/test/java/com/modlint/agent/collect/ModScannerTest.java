@@ -79,4 +79,12 @@ public class ModScannerTest {
         eq(1, out.size());
         isTrue("kept the readable one", out.get(0).fileName().equals("good.jar"));
     }
+
+    public void testMainClassIsOnlyAFlag() {
+        isTrue("Main set", ModScanner.parseManifest(TestJars.manifest("G", "N", "1.0.0")).hasMain());
+        isTrue("no Main", !ModScanner.parseManifest("{\"Name\":\"N\"}").hasMain());
+        isTrue("blank Main", !ModScanner.parseManifest("{\"Name\":\"N\",\"Main\":\" \"}").hasMain());
+        isTrue("Main not text", !ModScanner.parseManifest("{\"Name\":\"N\",\"Main\":1}").hasMain());
+        isTrue("broken JSON", !ModScanner.parseManifest("{").hasMain());
+    }
 }

@@ -11,12 +11,17 @@ import com.hypixel.hytale.server.core.command.system.CommandRegistry;
 public abstract class PluginBase implements CommandOwner {
     private final HytaleLogger logger = HytaleLogger.get("plugin");
     private final CommandRegistry commands = new CommandRegistry();
+    private PluginState state = PluginState.NONE;
 
     public PluginBase(PluginInit init) {}
 
     public String getName() { return getClass().getSimpleName(); }
     public HytaleLogger getLogger() { return logger; }
     public CommandRegistry getCommandRegistry() { return commands; }
+    public PluginState getState() { return state; }
+
+    /** Harness only. */
+    public void harnessSetState(PluginState state) { this.state = state; }
 
     protected void setup() {}
     protected void start() {}

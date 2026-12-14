@@ -7,8 +7,10 @@ import static com.modlint.agent.testkit.Assert.isNull;
 import static com.modlint.agent.testkit.Assert.isTrue;
 
 import com.modlint.agent.Agent.LinkStatus;
+import com.modlint.agent.collect.LoadView;
 import com.modlint.agent.testkit.FakeApi;
 import com.modlint.agent.testkit.FakeApi.Reply;
+import com.modlint.agent.testkit.TestJars;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -25,11 +27,16 @@ public class AgentTest {
 
     private Path configFile;
     private final RecordingLog log = new RecordingLog();
+    private final FakeProbe probe = new FakeProbe();
 
     private Agent agent(FakeApi api) throws Exception {
+        return agent(api, probe);
+    }
+
+    private Agent agent(FakeApi api, FakeProbe server) throws Exception {
         configFile = Files.createTempDirectory("agent").resolve("plugins/ModLintAgent/config.json");
         new AgentConfig(api.base().toString(), null, null, null, null, null).save(configFile);
-        return new Agent(configFile, new FakeProbe(), FakeProbe.linuxPanel(ReportsTest.PANEL_UUID), log);
+        return new Agent(configFile, server, FakeProbe.linuxPanel(ReportsTest.PANEL_UUID), log);
     }
 
     private static void waitFor(String what, java.util.function.BooleanSupplier done) throws InterruptedException {
@@ -127,6 +134,54 @@ public class AgentTest {
             eq(1L, log.lines.stream().filter(l -> l.equals("INFO ModLint Agent 9.0.1 is available (this server runs " + Agent.VERSION + ").")).count());
             isTrue("only the agent API was contacted", api.received.stream().allMatch(x -> x.path().startsWith("/v1/agent/")));
             a.stop();
+        }
+    }
+
+    public void testBootReportNamesLoadStates() throws Exception {
+        try (FakeApi api = new FakeApi()) {
+            Path mods = Files.createTempDirectory("mods");
+            Path on = TestJars.write(mods.resolve("On.jar"), TestJars.manifest("Lab", "On", "1.0.0"));
+            Path broken = TestJars.write(mods.resolve("Broken.jar"), TestJars.manifest("Lab", "Broken", "1.0.0"));
+            probe.mods.addAll(List.of(on, broken));
+            probe.load = new LoadView(Map.of(LoadView.normalize(on), "ENABLED"), null, null);
+            Agent a = agent(api);
+            a.link().get(10, TimeUnit.SECONDS);
+            waitFor("boot report", () -> a.lastBoot() != null);
+            isTrue("console names the states", log.lines.contains("INFO Sent the boot report to ModLint (2 mod files: 1 enabled, 1 not loaded)."));
+            isTrue("status names them too", String.join("\n", a.statusLines()).contains(", 2 mod files (1 enabled, 1 not loaded)."));
+            FakeApi.Received boot = api.received.stream().filter(x -> x.path().equals("/v1/agent/boot")).findFirst().orElseThrow();
+            List<Object> sent = new java.util.ArrayList<>();
+            for (Object mod : (List<?>) Json.parseObject(boot.body()).get("mods")) sent.add(((Map<?, ?>) mod).get("load"));
+            eq(List.of("not-loaded", "enabled"), sent); // sorted by file name: Broken.jar, On.jar
+            a.stop();
+        }
+    }
+
+    public void testUnlinkDuringBootLeavesNothingBehind() throws Exception {
+        try (FakeApi api = new FakeApi()) {
+            java.util.concurrent.CountDownLatch collecting = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+            FakeProbe slow = new FakeProbe() {
+                @Override public java.util.Collection<Path> modFileCandidates() {
+                    collecting.countDown();
+                    try {
+                        release.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return mods;
+                }
+            };
+            Agent a = agent(api, slow);
+            a.link().get(10, TimeUnit.SECONDS);
+            isTrue("boot report is being collected", collecting.await(10, TimeUnit.SECONDS));
+            eq(true, a.unlink());
+            release.countDown();
+            waitFor("agent thread to end", () -> Thread.getAllStackTraces().keySet().stream()
+                    .noneMatch(t -> t.isAlive() && t.getName().equals("ModLint-Agent")));
+            eq("no HTTP client comes back after unlink", false, a.hasNetworkResources());
+            eq(0L, api.count("/v1/agent/boot"));
+            isNull(a.lastBoot());
         }
     }
 

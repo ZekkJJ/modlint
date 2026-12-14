@@ -38,15 +38,28 @@ Every request carries these headers:
 | `panelLocation` | text or null | The environment variable `P_SERVER_LOCATION`, which such panels set to the node's location label. Null when it is not set. |
 | `mods` | list | One entry per mod file, as described below. |
 
-Each `mods` entry has three fields:
+Each `mods` entry has four fields:
 
 | Field | Type | Where it comes from |
 | --- | --- | --- |
 | `sha256` | 64 hex characters | SHA-256 of the file's bytes. |
 | `id` | text or null | `Group:Name` from the `manifest.json` inside the file, or just `Name`. Null when there is no readable manifest. |
 | `version` | text or null | `Version` from the same manifest. |
+| `load` | text or null | How the server loaded the file, as the server itself reports it (since 0.2.0; see below). |
 
-The mod files are every `.jar` and `.zip` directly inside the server's `mods/` folder, plus the jar of any other loaded plugin. Two files are left out: ModLint Agent's own jar and the server jar. A file in `mods/` that the server has disabled is still listed. **File names and paths are not sent.** The agent only opens the files as zip archives. It loads no class from them and touches no gameplay hook. ([`ModScanner`](src/main/java/com/modlint/agent/collect/ModScanner.java))
+`load` is one of these words, or null when the agent can't tell:
+
+| Value | Meaning |
+| --- | --- |
+| `enabled` | A plugin from this file is running. |
+| `failed` | A plugin from this file failed while setting up or starting. The server only keeps running after that when started with `--ignore-broken-mods`. |
+| `disabled` | A plugin from this file is turned off, or the server config sets the mod to `enabled: false`. |
+| `not-loaded` | The file names a plugin class (`Main` in its manifest), but no plugin from it is loaded: it failed to load, or it was skipped. |
+| `pack` | The file has no plugin class and is registered as an asset pack. |
+
+Only that word is sent. **No error message, stack trace, class name or log line is sent.** The agent reads the state from the server's plugin list, its asset pack list and its mod config ([`HytaleProbe.loadView`](src/main/java/com/modlint/agent/hytale/HytaleProbe.java), [`LoadView`](src/main/java/com/modlint/agent/collect/LoadView.java)). It reads the manifest's `Main` only to know whether the file is meant to be a plugin, and does not keep or send the class name.
+
+The mod files are every `.jar` and `.zip` directly inside the server's `mods/` folder, plus the jar of any other loaded plugin. Two files are left out: ModLint Agent's own jar and the server jar. A file in `mods/` that the server has disabled, or that failed to load, is still listed, with its `load` value. **File names and paths are not sent.** The agent only opens the files as zip archives. It loads no class from them and touches no gameplay hook. ([`ModScanner`](src/main/java/com/modlint/agent/collect/ModScanner.java))
 
 Text values are trimmed, and control characters are removed. A value that is still too long (128 characters for the CPU and mod id, 64 for the rest) becomes null rather than being cut.
 
