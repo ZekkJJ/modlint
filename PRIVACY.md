@@ -52,10 +52,10 @@ Each `mods` entry has four fields:
 | Value | Meaning |
 | --- | --- |
 | `enabled` | A plugin from this file is running. |
-| `failed` | A plugin from this file failed while setting up or starting. The server only keeps running after that when started with `--ignore-broken-mods`. |
+| `failed` | A plugin from this file is in the server's failed state. The server only keeps running after a plugin fails when started with `--ignore-broken-mods`. On Hytale 0.8.1, a plugin whose setup fails is then dropped from the server's plugin list, so it shows as `not-loaded`, not `failed`. |
 | `disabled` | A plugin from this file is turned off, or the server config sets the mod to `enabled: false`. |
-| `not-loaded` | The file names a plugin class (`Main` in its manifest), but no plugin from it is loaded: it failed to load, or it was skipped. |
-| `pack` | The file has no plugin class and is registered as an asset pack. |
+| `not-loaded` | The file names a plugin class (`Main` in its manifest), but no plugin from it is running or listed: its manifest was rejected, it failed to load or set up, or it was skipped. |
+| `pack` | The file has no plugin class and is registered as an asset pack. Registered does not mean every asset in it loaded: with `--ignore-broken-mods`, a pack whose assets fail to load stays registered. |
 
 Only that word is sent. **No error message, stack trace, class name or log line is sent.** The agent reads the state from the server's plugin list, its asset pack list and its mod config ([`HytaleProbe.loadView`](src/main/java/com/modlint/agent/hytale/HytaleProbe.java), [`LoadView`](src/main/java/com/modlint/agent/collect/LoadView.java)). It reads the manifest's `Main` only to know whether the file is meant to be a plugin, and does not keep or send the class name.
 

@@ -95,6 +95,18 @@ Version 0.1.0 ran on a Hytale 0.8.1 dedicated server on Linux (Java 25, 3 GB con
 - Tick times: an idle world gave a median of 0.83 ms and a 95th percentile of 2.0 ms, so `getBufferedTickLengthMetricSet()` holds nanoseconds per tick as assumed. The player count read 0.
 - Unlink deletes the token from `config.json`, and the agent's thread stops.
 
+Version 0.2.0 ran on the same kind of server, started with `--ignore-broken-mods` and eight mod files. All eight got a load status:
+
+- Plugins that started read `enabled`, including one pulled in as a dependency.
+- A mod set to `Enabled: false` in the server config read `disabled`, so `getModConfig()` matches the `Group:Name` id.
+- Two plugins whose manifests the server rejected read `not-loaded`.
+- An asset-only pack read `pack`.
+
+Two limits showed up, and [PRIVACY.md](PRIVACY.md) states both:
+
+- A plugin whose setup failed is dropped from `getPlugins()` before the boot report, so it read `not-loaded` instead of `failed`. Both are failures; only the word differs.
+- An asset-only pack whose assets failed to load stays in `getAssetPacks()`, so it read `pack`. Without `--ignore-broken-mods`, such a failure stops the server instead.
+
 ## Not yet confirmed
 
 Uses of the server API that could not be confirmed when the code was written are marked `// VERIFY:`. Most are in [`HytaleProbe`](src/main/java/com/modlint/agent/hytale/HytaleProbe.java) and [`ModLintCommand`](src/main/java/com/modlint/agent/hytale/ModLintCommand.java). The signatures match indexes of the real server jars; these behaviors are still open:
@@ -104,7 +116,7 @@ Uses of the server API that could not be confirmed when the code was written are
 - `Universe.getPlayerCount()` counts players in every world (only 0 players were seen).
 - The `id` and `version` read from real third-party mods: `manifest.json` keys are PascalCase, and `"ServerVersion": ">=0.8.0"` also accepts the 0.9.0 pre-release.
 - Server 0.9.0-pre.1.1 (Java 27): the signatures match its index, but it has not been run.
-- Per-mod load status (new in 0.2.0): a plugin that fails in setup or start stays in `getPlugins()` with state `FAILED`; one that fails to load is not in the list; `AssetPack.getPackLocation()` is the pack's file on disk; `getModConfig()` is keyed by plugin id and `getEnabled()` is false for a mod switched off.
+- Per-mod load status: whether a plugin that fails in `start()` stays in `getPlugins()` with state `FAILED`, and how a plugin turned off at runtime is listed.
 - `config.json` lives at one fixed place, `plugins/ModLintAgent/`, rather than the plugin's own data folder.
 - The Arm Neoverse part numbers in [`CpuInfo`](src/main/java/com/modlint/agent/collect/CpuInfo.java).
 
