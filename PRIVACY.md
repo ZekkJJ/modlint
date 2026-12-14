@@ -59,6 +59,10 @@ Each `mods` entry has four fields:
 
 Only that word is sent. **No error message, stack trace, class name or log line is sent.** The agent reads the state from the server's plugin list, its asset pack list and its mod config ([`HytaleProbe.loadView`](src/main/java/com/modlint/agent/hytale/HytaleProbe.java), [`LoadView`](src/main/java/com/modlint/agent/collect/LoadView.java)). It reads the manifest's `Main` only to know whether the file is meant to be a plugin, and does not keep or send the class name.
 
+What ModLint does with `load`: it is stored with the server's mod list and replaced by each boot report. ModLint also counts it per server build and per file (by its `sha256`) across claimed servers that reported in the last 30 days, and shows only those counts: how many servers loaded the file, how many reported it failed or not loaded, and the UTC day of the newest report. Unclaimed servers are not counted. No server, network or owner is shown next to a mod. The counts are worked out from the stored mod lists, so a deleted server drops out of them.
+
+The API also accepts two optional fields per mod that this agent does not send: a failure stage and a count of SEVERE log records. The agent leaves them out because the server does not say in which stage a plugin failed, and log records cannot be reliably tied to one mod.
+
 The mod files are every `.jar` and `.zip` directly inside the server's `mods/` folder, plus the jar of any other loaded plugin. Two files are left out: ModLint Agent's own jar and the server jar. A file in `mods/` that the server has disabled, or that failed to load, is still listed, with its `load` value. **File names and paths are not sent.** The agent only opens the files as zip archives. It loads no class from them and touches no gameplay hook. ([`ModScanner`](src/main/java/com/modlint/agent/collect/ModScanner.java))
 
 Text values are trimmed, and control characters are removed. A value that is still too long (128 characters for the CPU and mod id, 64 for the rest) becomes null rather than being cut.
@@ -131,4 +135,5 @@ Per the API's documented retention:
 - Raw heartbeats: 48 hours.
 - Hourly summaries (average and 95th percentile heap, 95th percentile tick time, peak players): 30 days.
 - A linked server that nobody claims is deleted 24 hours after its claim link expires.
-- Hardware and the mod list are replaced by each boot report.
+- Hardware and the mod list, including each mod's `load`, are replaced by each boot report.
+- Per-file load counts cover the last 30 days of boot reports from claimed servers, and contain no server, network or owner.

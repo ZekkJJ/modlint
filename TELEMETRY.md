@@ -35,6 +35,12 @@ Headers: `User-Agent: ModLintAgent/<version>` and `Accept: application/json` on 
 | `msptP95` | 95th percentile tick time, same window, ms, or null |
 | `playerCount` | Number of players online, or null |
 
+## What ModLint does with `load`
+
+Stored with the server's mod list, replaced by each boot report, and counted per server build and per file (`sha256`) across claimed servers that reported in the last 30 days. Only the counts are shown (loaded, failed or not loaded, last day seen), never which server, network or owner sent them. [PRIVACY.md](PRIVACY.md) has the details.
+
+The API also accepts a failure stage and a SEVERE log count per mod. This agent sends neither.
+
 ## Update check
 
 No extra request. The API's answers may include `latestAgent` (a version and a release link), which the agent only displays. It never contacts GitHub and never downloads anything.
